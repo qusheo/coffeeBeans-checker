@@ -1,21 +1,23 @@
 {
-  "name": "coffee-inspector",
-  "version": "1.0.0",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "test": "node --test",
-    "calibrate": "node calibration/calibrate.js"
-  },
-  "dependencies": {
-    "vue": "^3.5.0"
-  },
-  "devDependencies": {
-    "vite": "^6.0.0",
-    "@vitejs/plugin-vue": "^5.2.0",
-    "pngjs": "^7.0.0"
-  }
+    "name": "coffee-inspector",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "preview": "vite preview",
+        "test": "node --test",
+        "calibrate": "node calibration/calibrate.js",
+        "format": "prettier --write ."
+    },
+    "dependencies": {
+        "prettier": "^3.10.3",
+        "vue": "^3.5.0"
+    },
+    "devDependencies": {
+        "@vitejs/plugin-vue": "^5.2.0",
+        "pngjs": "^7.0.0",
+        "vite": "^6.0.0"
+    }
 }

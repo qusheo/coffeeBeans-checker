@@ -1,11 +1,145 @@
 <main>
-  <header><div class="eyebrow">КОМПЬЮТЕРНОЕ ЗРЕНИЕ / CLASSICAL CV</div><h1>Анализ качества зёрен</h1><p>Сегментация изображения и обнаружение дефектов без нейросетей.</p></header>
-  <section class="photos">
-    <article><h2>Исходное изображение</h2><div class="image-area upload" @dragover.prevent @drop.prevent="load($event.dataTransfer.files[0])" @click="input.click()" role="button" tabindex="0" @keydown.enter="input.click()"><img v-if="source" :src="source" alt="Исходное фото"><div v-else><strong>Загрузить фотографию</strong><p>Перетащите файл или нажмите здесь</p><small>JPG, PNG, WEBP</small></div></div><input ref="input" type="file" accept="image/*" hidden @change="load($event.target.files[0]); $event.target.value='' "><button @click="input.click()">Выбрать фото</button></article>
-    <article><h2>Результат распознавания</h2><div class="image-area"><canvas ref="output" v-show="ready"></canvas><span v-if="!ready">{{busy?'Обработка…':'Здесь появятся выделенные зёрна'}}</span></div><div class="legend"><span>● Норма</span><span>● Подозрительное</span><span>● Пятно</span><span>● Скол</span></div></article>
-  </section>
-  <details><summary>Параметры анализа</summary><div class="settings"><label>Мин. площадь, px<input type="number" min="10" v-model.number="options.minArea"></label><label>Смещение порога Otsu<input type="number" min="-100" max="100" v-model.number="options.thresholdOffset"></label><label>Цветовое отклонение Lab (a*, b*)<input type="number" min="1" v-model.number="options.spotDelta"></label><label>Отклонение яркости L*<input type="number" min="1" v-model.number="options.lightDelta"></label><label>Коэффициент MAD<input type="number" min="0" step="0.1" v-model.number="options.robustFactor"></label><label>Площадь пятен, %<input type="number" min="0.1" max="100" step="0.1" v-model.number="options.spotPercent"></label><label>Площадь скола, %<input type="number" min="0.1" max="100" step="0.1" v-model.number="options.chipPercent"></label><button :disabled="!source||busy" @click="run">Повторить анализ</button></div></details>
-  <p v-if="error" class="error">{{error}}</p>
-  <section class="stats"><article><small>Всего зёрен</small><strong>{{result.length}}</strong></article><article><small>Подозрительные зёрна</small><strong>{{suspects.length}}</strong></article><article><small>Доля подозрительных</small><strong>{{percentage}}%</strong></article></section>
-  <article><h2>Подозрительные зёрна</h2><div class="defects"><p v-if="!suspects.length" class="empty">{{ready?'Подозрительные зёрна не найдены':'Загрузите фото для анализа'}}</p><div class="defect" v-for="g in suspects" :key="g.id"><img :src="g.preview" alt="Зерно"><img :src="g.marked" alt="Разметка дефекта"><div><strong>Зерно №{{g.id}}</strong><div class="flags"><span :class="{active:g.spot}">Пятна: {{g.spot?'да':'нет'}}</span><span :class="{active:g.chip}">Сколы: {{g.chip?'да':'нет'}}</span></div><small>Пятна: {{g.spotRatio.toFixed(2)}}% · Вогнутость: {{g.chipRatio.toFixed(2)}}%</small></div></div></div></article>
+    <header>
+        <div class="eyebrow">КОМПЬЮТЕРНОЕ ЗРЕНИЕ / CLASSICAL CV</div>
+        <h1>Анализ качества зёрен</h1>
+        <p>Сегментация изображения и обнаружение дефектов без нейросетей.</p>
+    </header>
+    <section class="photos">
+        <article>
+            <h2>Исходное изображение</h2>
+            <div
+                class="image-area upload"
+                @dragover.prevent
+                @drop.prevent="load($event.dataTransfer.files[0])"
+                @click="input.click()"
+                role="button"
+                tabindex="0"
+                @keydown.enter="input.click()"
+            >
+                <img
+                    v-if="source"
+                    :src="source"
+                    alt="Исходное фото"
+                />
+                <div v-else>
+                    <strong>Загрузить фотографию</strong>
+                    <p>Перетащите файл или нажмите здесь</p>
+                    <small>JPG, PNG, WEBP</small>
+                </div>
+            </div>
+            <input
+                ref="input"
+                type="file"
+                accept="image/*"
+                hidden
+                @change="load($event.target.files[0]); $event.target.value='' "
+            /><button @click="input.click()">Выбрать фото</button>
+        </article>
+        <article>
+            <h2>Результат распознавания</h2>
+            <div class="image-area">
+                <canvas
+                    ref="output"
+                    v-show="ready"
+                ></canvas
+                ><span v-if="!ready">{{busy?'Обработка…':'Здесь появятся выделенные зёрна'}}</span>
+            </div>
+            <div class="legend"><span>● Норма</span><span>● Подозрительное</span><span>● Пятно</span><span>● Скол</span></div>
+        </article>
+    </section>
+    <details>
+        <summary>Параметры анализа</summary>
+        <div class="settings">
+            <label
+                >Мин. площадь, px<input
+                    type="number"
+                    min="10"
+                    v-model.number="options.minArea" /></label
+            ><label
+                >Смещение порога Otsu<input
+                    type="number"
+                    min="-100"
+                    max="100"
+                    v-model.number="options.thresholdOffset" /></label
+            ><label
+                >Цветовое отклонение Lab (a*, b*)<input
+                    type="number"
+                    min="1"
+                    v-model.number="options.spotDelta" /></label
+            ><label
+                >Отклонение яркости L*<input
+                    type="number"
+                    min="1"
+                    v-model.number="options.lightDelta" /></label
+            ><label
+                >Коэффициент MAD<input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    v-model.number="options.robustFactor" /></label
+            ><label
+                >Площадь пятен, %<input
+                    type="number"
+                    min="0.1"
+                    max="100"
+                    step="0.1"
+                    v-model.number="options.spotPercent" /></label
+            ><label
+                >Площадь скола, %<input
+                    type="number"
+                    min="0.1"
+                    max="100"
+                    step="0.1"
+                    v-model.number="options.chipPercent" /></label
+            ><button
+                :disabled="!source||busy"
+                @click="run"
+            >
+                Повторить анализ
+            </button>
+        </div>
+    </details>
+    <p
+        v-if="error"
+        class="error"
+    >
+        {{error}}
+    </p>
+    <section class="stats">
+        <article><small>Всего зёрен</small><strong>{{result.length}}</strong></article>
+        <article><small>Подозрительные зёрна</small><strong>{{suspects.length}}</strong></article>
+        <article><small>Доля подозрительных</small><strong>{{percentage}}%</strong></article>
+    </section>
+    <article>
+        <h2>Подозрительные зёрна</h2>
+        <div class="defects">
+            <p
+                v-if="!suspects.length"
+                class="empty"
+            >
+                {{ready?'Подозрительные зёрна не найдены':'Загрузите фото для анализа'}}
+            </p>
+            <div
+                class="defect"
+                v-for="g in suspects"
+                :key="g.id"
+            >
+                <img
+                    :src="g.preview"
+                    alt="Зерно"
+                /><img
+                    :src="g.marked"
+                    alt="Разметка дефекта"
+                />
+                <div>
+                    <strong>Зерно №{{g.id}}</strong>
+                    <div class="flags">
+                        <span :class="{active:g.spot}">Пятна: {{g.spot?'да':'нет'}}</span
+                        ><span :class="{active:g.chip}">Сколы: {{g.chip?'да':'нет'}}</span>
+                    </div>
+                    <small>Пятна: {{g.spotRatio.toFixed(2)}}% · Вогнутость: {{g.chipRatio.toFixed(2)}}%</small>
+                </div>
+            </div>
+        </div>
+    </article>
 </main>
