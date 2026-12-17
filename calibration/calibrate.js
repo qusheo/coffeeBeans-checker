@@ -14,7 +14,10 @@ for (const spotDelta of [8, 12])
     for (const robustFactor of [0, 2.5])
         for (const thresholdOffset of [12, 24]) {
             const o = { ...defaults, spotDelta, robustFactor, thresholdOffset };
-            const results = samples.map(s => ({ ...s, grains: analyze(s.image, o) }));
+            const results = samples.map(s => ({
+                ...s,
+                grains: analyze(s.image, o)
+            }));
             for (const spotPercent of [2, 3, 5, 8, 12])
                 for (const chipPercent of [1, 2, 4]) {
                     const rows = results.map(({ id, label, grains }) => ({
@@ -32,7 +35,11 @@ for (const spotDelta of [8, 12])
                             Math.abs(r.chip - r.expected.chip),
                         0
                     );
-                    runs.push({ loss, options: { ...o, spotPercent, chipPercent }, rows });
+                    runs.push({
+                        loss,
+                        options: { ...o, spotPercent, chipPercent },
+                        rows
+                    });
                 }
         }
 runs.sort((a, b) => a.loss - b.loss);

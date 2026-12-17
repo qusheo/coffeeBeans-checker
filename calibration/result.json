@@ -1,13 +1,13 @@
 {
-    "loss": 6,
+    "loss": 2,
     "options": {
         "minArea": 300,
-        "thresholdOffset": 24,
-        "spotDelta": 12,
-        "spotPercent": 5,
-        "chipPercent": 1,
+        "thresholdOffset": 12,
+        "spotDelta": 8,
+        "spotPercent": 8,
+        "chipPercent": 2,
         "lightDelta": 24,
-        "robustFactor": 2.5
+        "robustFactor": 0
     },
     "rows": [
         {
@@ -18,7 +18,7 @@
                 "chip": 2
             },
             "total": 10,
-            "spot": 5,
+            "spot": 3,
             "chip": 2
         },
         {
@@ -30,7 +30,7 @@
             },
             "total": 3,
             "spot": 1,
-            "chip": 0
+            "chip": 1
         },
         {
             "id": "05",
@@ -41,7 +41,7 @@
             },
             "total": 5,
             "spot": 2,
-            "chip": 0
+            "chip": 1
         },
         {
             "id": "07",
@@ -52,7 +52,7 @@
             },
             "total": 7,
             "spot": 2,
-            "chip": 0
+            "chip": 1
         },
         {
             "id": "08",
@@ -62,7 +62,7 @@
                 "chip": 3
             },
             "total": 8,
-            "spot": 3,
+            "spot": 2,
             "chip": 2
         }
     ]

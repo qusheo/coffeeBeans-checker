@@ -208,25 +208,168 @@ function lab(r, g, b) {
         z = t((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883);
     return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
-// Цветовые аномалии любого оттенка. Яркость учитывается отдельно,
-// чтобы обычные тени и центральная борозда не считались пятнами автоматически.
+// Проверяем, отличается ли цвет от фона при изменении освещения.
+// Тень снижает общую яркость, но мало меняет пропорции каналов.
+function beanMask(data, gray, w, h, limit) {
+    const rim = [];
+    for (let p = 0; p < gray.length; p++) {
+        if (p < w || p >= gray.length - w || p % w === 0 || p % w === w - 1) rim.push(p);
+    }
+    const bg = [0, 1, 2].map(k => median(rim.map(p => data[4 * p + k])));
+    const bgY = median(rim.map(p => gray[p]));
+    const mask = new Uint8Array(gray.length);
+    if (bgY < 115) return mask;
+    const warm = Math.max(0, (bg[0] - bg[2]) / (bg[0] + bg[2] + 1));
+    for (let p = 0; p < mask.length; p++) {
+        const r = data[4 * p],
+            b = data[4 * p + 2];
+        const tint = (r - b) / (r + b + 1);
+        if (gray[p] < bgY * 0.88 && (gray[p] <= limit || tint > warm + 0.2) && (tint > warm + 0.14 || gray[p] < bgY * 0.33)) mask[p] = 1;
+    }
+    // Вернуть светлые и обесцвеченные участки, окружённые поверхностью зерна.
+    const opened = morph(morph(mask, w, h, false), w, h, true);
+    const closed = morph(morph(opened, w, h, true), w, h, false);
+    const outside = new Uint8Array(mask.length),
+        queue = [];
+    for (const p of rim)
+        if (!closed[p]) {
+            outside[p] = 1;
+            queue.push(p);
+        }
+    for (let i = 0; i < queue.length; i++)
+        neighbors(queue[i], w, h, j => {
+            if (!closed[j] && !outside[j]) {
+                outside[j] = 1;
+                queue.push(j);
+            }
+        });
+    return Uint8Array.from(outside, v => 1 - v);
+}
+
+// Фильтрация до поиска сколов и пятен.
+function isBean(pixels, w, h, data) {
+    let x0 = w,
+        x1 = 0,
+        y0 = h,
+        y1 = 0,
+        brown = 0;
+    for (const p of pixels) {
+        const x = p % w,
+            y = Math.floor(p / w);
+        x0 = Math.min(x, x0);
+        x1 = Math.max(x, x1);
+        y0 = Math.min(y, y0);
+        y1 = Math.max(y, y1);
+        const r = data[p * 4],
+            g = data[p * 4 + 1],
+            b = data[p * 4 + 2];
+        if (r > g + 6 && g >= b - 3 && r > b + 14 && r < 241) brown++;
+    }
+    const a = x1 - x0 + 1,
+        b = y1 - y0 + 1,
+        fill = pixels.length / (a * b);
+    return (
+        brown >= pixels.length * 0.48 &&
+        fill > 0.44 &&
+        fill < 0.94 &&
+        Math.max(a / b, b / a) < 2.45 &&
+        x0 > 1 &&
+        y0 > 1 &&
+        x1 < w - 2 &&
+        y1 < h - 2
+    );
+}
+
+// Усредняем только внутренние пиксели маски, исключая фон и границу.
+function smoothSurface(colors, w, h) {
+    const radius = Math.max(1, Math.round(0.027 * Math.min(w, h)));
+    const stride = w + 1;
+    const sums = Array.from({ length: 4 }, () => new Float64Array(stride * (h + 1)));
+    for (const { q, c } of colors) {
+        const j = q + Math.floor(q / w) + stride + 1;
+        for (let k = 0; k < 3; k++) sums[k][j] = c[k];
+        sums[3][j] = 1;
+    }
+    for (const a of sums)
+        for (let y = 1; y <= h; y++)
+            for (let x = 1; x <= w; x++) {
+                const j = y * stride + x;
+                a[j] += a[j - 1] + a[j - stride] - a[j - stride - 1];
+            }
+    return colors.map(({ q }) => {
+        const x = q % w,
+            y = Math.floor(q / w);
+        const l = Math.max(0, x - radius),
+            r = Math.min(w, x + radius + 1);
+        const t = Math.max(0, y - radius) * stride,
+            b = Math.min(h, y + radius + 1) * stride;
+        const sum = a => a[b + r] - a[b + l] - a[t + r] + a[t + l];
+        const n = sum(sums[3]);
+        return { q, c: [sum(sums[0]) / n, sum(sums[1]) / n, sum(sums[2]) / n] };
+    });
+}
+
+// Эталон рассчитывается отдельно для каждого зерна по внутренним пикселям.
 export function detectColorSpots(colors, local, w, h, o) {
-    const base = [0, 1, 2].map(k => median(colors.map(v => v.c[k])));
-    const chroma = colors.map(({ c }) => Math.hypot(c[1] - base[1], c[2] - base[2]));
+    colors = smoothSurface(colors, w, h);
+    const sample = colors.filter((_, i) => i % Math.max(1, Math.floor(colors.length / 5000)) === 0);
+    const base = [0, 1, 2].map(k => median(sample.map(v => v.c[k])));
+    const chroma = sample.map(({ c }) => Math.hypot(c[1] - base[1], c[2] - base[2]));
     const light = colors.map(({ c }) => Math.abs(c[0] - base[0]));
-    const robustLimit = (values, floor) => {
+    function robustLimit(values, floor) {
         const m = median([...values]);
         const mad = median(values.map(v => Math.abs(v - m)));
         return Math.max(floor, m + o.robustFactor * 1.4826 * mad);
-    };
-    const cLimit = robustLimit(chroma, o.spotDelta),
-        lLimit = robustLimit(light, o.lightDelta);
+    }
+    const tc = robustLimit(chroma, o.spotDelta),
+        tl = robustLimit(
+            sample.map(({ c }) => Math.abs(c[0] - base[0])),
+            o.lightDelta
+        );
     const spots = new Uint8Array(local.length);
     colors.forEach(({ q, c }, i) => {
-        if (chroma[i] >= cLimit || (light[i] >= lLimit && (c[0] > base[0] || chroma[i] >= cLimit * 0.45))) spots[q] = 1;
+        // При изменении освещения a* и b* примерно масштабируются с L* + 16.
+        const scale = (c[0] + 16) / (base[0] + 16);
+        const corrected = Math.hypot(c[1] - scale * base[1], c[2] - scale * base[2]);
+        const hue = Math.abs(c[1] * base[2] - c[2] * base[1]) / Math.max(1, Math.hypot(base[1], base[2]));
+        const faded = c[1] < base[1] * 0.68 && c[0] > base[0] + tl * 0.15 && corrected > tc * 0.45;
+        if (
+            local[q] &&
+            (faded || hue >= tc * 0.6 || corrected >= tc * 1.25 || (light[i] >= tl && (c[0] > base[0] || corrected >= tc * 0.45)))
+        )
+            spots[q] = 1;
     });
-    // Пространственная согласованность: одиночные пиксели и тонкие линии отбрасываются.
-    return morph(morph(spots, w, h, false), w, h, true);
+    // Оставить только области с достаточно широким ядром, подавить тонкую борозду.
+    const clean = morph(morph(spots, w, h, false), w, h, true);
+    const depth = distance(clean, w, h);
+    const out = new Uint8Array(local.length);
+    for (const group of components(clean, w, h, true)) {
+        if (group.some(q => depth[q] >= Math.max(2, 0.045 * Math.min(w, h)))) for (const q of group) if (local[q] && spots[q]) out[q] = 1;
+    }
+    return out;
+}
+
+// У плоского излома может не быть вогнутости. Ищем на краю
+// светлую тёплую грань, соприкасающуюся с внешним контуром.
+function edgeFacet(colors, d, bw, bh, data, w, x0, y0) {
+    const size = Math.min(bw, bh);
+    const ref = median(colors.filter((_, i) => i % 8 === 0).map(v => v.c[0]));
+    const candidate = new Uint8Array(d.length);
+    for (let q = 0; q < d.length; q++) {
+        if (!d[q] || d[q] > size * 0.19) continue;
+        const p = 4 * ((Math.floor(q / bw) + y0) * w + (q % bw) + x0);
+        const [l, a, b] = lab(data[p], data[p + 1], data[p + 2]);
+        if (l > ref + 16 && b > 21 && a > 4 && b > a * 1.25) candidate[q] = 1;
+    }
+    const clean = morph(morph(candidate, bw, bh, true), bw, bh, false);
+    const thickness = distance(clean, bw, bh);
+    return (
+        components(clean, bw, bh, true)
+            .filter(
+                g => g.some(q => thickness[q] >= size * 0.055) && g.some(q => d[q] <= size * 0.055) && g.some(q => d[q] >= size * 0.075)
+            )
+            .sort((a, b) => b.length - a.length)[0] || []
+    );
 }
 export function analyze(image, options = {}) {
     const o = { ...defaults, ...options },
@@ -234,10 +377,10 @@ export function analyze(image, options = {}) {
     const gray = new Uint8Array(w * h);
     for (let p = 0; p < gray.length; p++) gray[p] = Math.round(0.299 * data[p * 4] + 0.587 * data[p * 4 + 1] + 0.114 * data[p * 4 + 2]);
     const threshold = Math.max(0, Math.min(254, otsu(gray) + o.thresholdOffset));
-    let mask = Uint8Array.from(gray, v => (v <= threshold ? 1 : 0));
+    let mask = beanMask(data, gray, w, h, threshold);
     mask = morph(morph(mask, w, h, false), w, h, true);
     mask = morph(morph(mask, w, h, true), w, h, false);
-    const parts = split(mask, w, h, o.minArea);
+    const parts = split(mask, w, h, o.minArea).filter(group => isBean(group, w, h, data));
     return parts.map((pixels, i) => {
         let x0 = w,
             y0 = h,
@@ -268,7 +411,7 @@ export function analyze(image, options = {}) {
                 boundary.push([x, y]);
                 edge.push(p);
             }
-            if (d[q] >= Math.max(2, Math.round(Math.min(bw, bh) * 0.035))) {
+            if (d[q] >= Math.max(2, Math.round(Math.min(bw, bh) * 0.065))) {
                 const c = lab(data[p * 4], data[p * 4 + 1], data[p * 4 + 2]);
                 colors.push({ q, c, p });
             }
@@ -319,9 +462,11 @@ export function analyze(image, options = {}) {
                 )
         );
         const largest = gaps.sort((a, b) => b.length - a.length)[0] || [];
-        const chipPixels = largest.map(q => (Math.floor(q / bw) + y0) * w + (q % bw) + x0);
+        const facet = edgeFacet(colors, d, bw, bh, data, w, x0, y0);
+        const useFacet = facet.length > largest.length;
+        const chipPixels = (useFacet ? facet : largest).map(q => (Math.floor(q / bw) + y0) * w + (q % bw) + x0);
         const spotRatio = (100 * spotPixels.length) / pixels.length,
-            chipRatio = (100 * largest.length) / (pixels.length + largest.length);
+            chipRatio = useFacet ? (100 * facet.length) / pixels.length : (100 * largest.length) / (pixels.length + largest.length);
         const spot = spotRatio >= o.spotPercent,
             chip = chipRatio >= o.chipPercent;
         return {
@@ -331,6 +476,7 @@ export function analyze(image, options = {}) {
             w: bw,
             h: bh,
             area: pixels.length,
+            useFacet,
             edge,
             spotPixels,
             chipPixels,

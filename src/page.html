@@ -1,8 +1,6 @@
 <main>
     <header>
-        <div class="eyebrow">КОМПЬЮТЕРНОЕ ЗРЕНИЕ / CLASSICAL CV</div>
         <h1>Анализ качества зёрен</h1>
-        <p>Сегментация изображения и обнаружение дефектов без нейросетей.</p>
     </header>
     <section class="photos">
         <article>
@@ -44,7 +42,13 @@
                 ></canvas
                 ><span v-if="!ready">{{busy?'Обработка…':'Здесь появятся выделенные зёрна'}}</span>
             </div>
-            <div class="legend"><span>● Норма</span><span>● Подозрительное</span><span>● Пятно</span><span>● Скол</span></div>
+            <strong v-if="ready && !result.length">Нет зёрен</strong>
+            <div
+                v-else
+                class="legend"
+            >
+                <span>● Норма</span><span>● Подозрительное</span><span>● Пятно</span><span>● Скол</span>
+            </div>
         </article>
     </section>
     <details>
@@ -117,7 +121,7 @@
                 v-if="!suspects.length"
                 class="empty"
             >
-                {{ready?'Подозрительные зёрна не найдены':'Загрузите фото для анализа'}}
+                {{busy?'Идёт анализ…':ready?(result.length?'Подозрительные зёрна не найдены':'Нет зёрен'):'Загрузите фото для анализа'}}
             </p>
             <div
                 class="defect"
@@ -137,7 +141,10 @@
                         <span :class="{active:g.spot}">Пятна: {{g.spot?'да':'нет'}}</span
                         ><span :class="{active:g.chip}">Сколы: {{g.chip?'да':'нет'}}</span>
                     </div>
-                    <small>Пятна: {{g.spotRatio.toFixed(2)}}% · Вогнутость: {{g.chipRatio.toFixed(2)}}%</small>
+                    <small
+                        >Пятна: {{g.spotRatio.toFixed(2)}}% · {{g.useFacet?'Светлый излом':'Вогнутость'}}:
+                        {{g.chipRatio.toFixed(2)}}%</small
+                    >
                 </div>
             </div>
         </div>

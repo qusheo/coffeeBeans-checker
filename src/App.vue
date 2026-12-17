@@ -13,7 +13,9 @@ let original = null;
 const suspects = computed(() => result.value.filter(x => x.suspicious));
 const percentage = computed(() => (result.value.length ? ((100 * suspects.value.length) / result.value.length).toFixed(1) : '0.0'));
 async function load(file) {
-    if (!file) return;
+    if (!file || busy.value) return;
+    original = null;
+    source.value = null;
     error.value = '';
     ready.value = false;
     result.value = [];
@@ -39,8 +41,8 @@ async function load(file) {
 function paint(ctx, g, offsetX = 0, offsetY = 0) {
     for (const [pixels, color] of [
         [g.edge, g.suspicious ? '#ef4444' : '#16a34a'],
-        [g.spotPixels, 'rgba(0,220,110,.65)'],
-        [g.chipPixels, 'rgba(255,140,0,.7)']
+        [g.spot ? g.spotPixels : [], 'rgba(0,220,110,.65)'],
+        [g.chip ? g.chipPixels : [], 'rgba(255,140,0,.7)']
     ]) {
         ctx.fillStyle = color;
         for (const p of pixels) ctx.fillRect((p % original.width) - offsetX, Math.floor(p / original.width) - offsetY, 1, 1);

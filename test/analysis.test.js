@@ -41,3 +41,41 @@ test('spots in multiple hue directions', () => {
         assert.equal(g.spot, true, JSON.stringify(color));
     }
 });
+function scene(pixel) {
+    const width = 210,
+        height = 160,
+        data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.set([...pixel(x, y), 255], 4 * (y * width + x));
+    return { width, height, data };
+}
+test('Нет зёрен на синем фоне, при одиночной тени и на белом кадре', () => {
+    for (const im of [
+        scene((x, y) => (x + y < 190 ? [18, 24, 49] : [65, 85, 110])),
+        scene((x, y) => (Math.hypot(x - 100, y - 80) < 50 ? [85, 80, 74] : [245, 235, 225])),
+        scene(() => [255, 255, 255])
+    ])
+        assert.equal(analyze(im).length, 0);
+});
+const bean = (x, y) => ((x - 90) / 51) ** 2 + ((y - 77) / 48) ** 2 <= 1;
+function shadowPhoto(spot) {
+    return scene((x, y) =>
+        bean(x, y)
+            ? spot && Math.hypot(x - 75, y - 75) < 17
+                ? [100, 115, 91]
+                : [116, 72, 48]
+            : Math.hypot(x - 102, y - 92) < 56
+              ? [137, 126, 116]
+              : [244, 231, 219]
+    );
+}
+test('Тень, касающаяся зерна, остаётся за контуром', () => {
+    const result = analyze(shadowPhoto(false));
+    assert.equal(result.length, 1);
+    assert.equal(result[0].suspicious, false);
+    assert.ok(result[0].y + result[0].h <= 126);
+});
+test('При наличии тени пятно находится только внутри зерна', () => {
+    const [g] = analyze(shadowPhoto(true));
+    assert.ok(g.spot);
+    assert.ok(g.spotPixels.every(p => bean(p % 210, Math.floor(p / 210))));
+});
